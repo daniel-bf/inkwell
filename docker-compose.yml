@@ -1,0 +1,15 @@
+services:
+  inkwell:
+    build: .
+    image: inkwell:latest
+    container_name: inkwell
+    restart: unless-stopped
+    ports:
+      - "${INKWELL_PORT:-3000}:3000"
+    environment:
+      - ADMIN_TOKEN=${ADMIN_TOKEN:-}
+    volumes:
+      - inkwell-data:/app/data
+
+volumes:
+  inkwell-data:

@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Inkwell</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <h1>Inkwell</h1>
+  <div class="status">
+    <div class="host-controls" id="hostControls">
+      <button id="btn-pin" title="Mark selection as persistent (survives restart)">📌 Pin</button>
+      <button id="btn-unpin" title="Remove persistent mark from selection">Unpin</button>
+    </div>
+    <span class="my-name" id="myName"></span>
+    <span id="peers">-</span>
+    <span class="dot" id="dot"></span>
+    <div class="peer-list" id="peerList"></div>
+  </div>
+</header>
+<div id="editor-container">
+  <div id="backdrop" aria-hidden="true"><div id="highlights"></div></div>
+  <textarea id="editor" spellcheck="false" autofocus></textarea>
+</div>
+<div id="author-tooltip"></div>
+<div id="notification"></div>
+<div id="name-modal">
+  <div id="name-modal-box">
+    <h2>Change your name</h2>
+    <input type="text" id="name-input" placeholder="Enter your name..." maxlength="30" autocomplete="off">
+    <div class="btn-row">
+      <button id="name-cancel">Cancel</button>
+      <button id="name-save">Save</button>
+    </div>
+  </div>
+</div>
+<div id="intro-modal">
+  <div id="intro-modal-box">
+    <h2>Welcome to Inkwell</h2>
+    <p>Enter your name or leave empty for a random one</p>
+    <input type="text" id="intro-name-input" placeholder="Your name..." maxlength="30" autocomplete="off">
+    <button id="intro-start">Start Editing</button>
+  </div>
+</div>
+<script src="/app.js"></script>
+</body>
+</html>

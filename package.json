@@ -1,0 +1,15 @@
+{
+  "name": "inkwell",
+  "version": "1.0.0",
+  "description": "A tiny real-time shared text board for your LAN or the internet",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "ws": "^8.16.0"
+  }
+}
