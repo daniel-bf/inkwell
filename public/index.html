@@ -14,6 +14,7 @@
       <button id="btn-pin" title="Mark selection as persistent (survives restart)">📌 Pin</button>
       <button id="btn-unpin" title="Remove persistent mark from selection">Unpin</button>
     </div>
+    <button id="btn-files" aria-expanded="false" aria-controls="files-panel">Files</button>
     <span class="my-name" id="myName"></span>
     <span id="peers">-</span>
     <span class="dot" id="dot"></span>
@@ -24,6 +25,17 @@
   <div id="backdrop" aria-hidden="true"><div id="highlights"></div></div>
   <textarea id="editor" spellcheck="false" autofocus></textarea>
 </div>
+<section id="files-panel" aria-label="Shared files">
+  <div class="files-head">
+    <h2>Shared files</h2>
+    <button id="files-upload">Upload</button>
+    <input type="file" id="files-input" multiple hidden>
+  </div>
+  <p id="files-status" role="status"></p>
+  <ul id="files-list"></ul>
+  <p id="files-hint"></p>
+</section>
+<div id="drop-overlay">Drop files to share them</div>
 <div id="author-tooltip"></div>
 <div id="notification"></div>
 <div id="name-modal">
@@ -44,6 +56,7 @@
     <button id="intro-start">Start Editing</button>
   </div>
 </div>
+<script src="/files.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

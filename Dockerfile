@@ -8,7 +8,7 @@ ENV NODE_ENV=production \
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
-COPY server.js ./
+COPY server.js files.js ./
 COPY public ./public
 
 RUN mkdir -p /app/data && chown -R node:node /app/data

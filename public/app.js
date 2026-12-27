@@ -271,6 +271,13 @@ ws.addEventListener("message", (e) => {
   }
 
   if (msg.type === "init") {
+    sharedFiles.setLimits(msg.fileLimits);
+  }
+  if (msg.type === "init" || msg.type === "files") {
+    sharedFiles.setFiles(msg.files);
+  }
+
+  if (msg.type === "init") {
     isHost = msg.isHost || false;
     if (isHost) {
       hostControlsEl.classList.add("visible");

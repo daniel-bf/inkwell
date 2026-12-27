@@ -5,7 +5,9 @@ const fs = require("fs");
 const path = require("path");
 const os = require("os");
 const crypto = require("crypto");
+const { pipeline } = require("stream");
 const { WebSocketServer } = require("ws");
+const { createFileStore, UploadError } = require("./files");
 
 // ─── Config (all from environment) ─────────────────────────────────────────
 const PORT = parseInt(process.env.PORT || "3000", 10);
@@ -14,6 +16,15 @@ const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, "data
 // Optional: anyone who opens the page with ?token=<ADMIN_TOKEN> gets host controls.
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN || "";
 const MAX_TEXT_LENGTH = parseInt(process.env.MAX_TEXT_LENGTH || "500000", 10);
+// Shared files are deleted after MAX_FILE_AGE_DAYS, or oldest-first over MAX_STORAGE_MB.
+const MAX_STORAGE_MB = positiveNumber("MAX_STORAGE_MB", 500);
+const MAX_FILE_MB = Math.min(positiveNumber("MAX_FILE_MB", 25), MAX_STORAGE_MB);
+const MAX_FILE_AGE_DAYS = positiveNumber("MAX_FILE_AGE_DAYS", 7);
+
+function positiveNumber(name, fallback) {
+  const value = Number(process.env[name]);
+  return value > 0 && Number.isFinite(value) ? value : fallback;
+}
 
 const DATA_FILE = path.join(DATA_DIR, "editor-data.json");
 const PUBLIC_DIR = path.join(__dirname, "public");
@@ -126,12 +137,82 @@ function generateName() {
   return `${pick(adjectives)} ${pick(nouns)}`;
 }
 
+// ─── Shared files ──────────────────────────────────────────────────────────
+const fileStore = createFileStore({
+  dir: path.join(DATA_DIR, "uploads"),
+  maxFileBytes: Math.floor(MAX_FILE_MB * 1024 * 1024),
+  maxTotalBytes: Math.floor(MAX_STORAGE_MB * 1024 * 1024),
+  maxAgeMs: MAX_FILE_AGE_DAYS * 24 * 60 * 60 * 1000,
+  onChange: () => broadcast({ type: "files", files: fileStore.list() }),
+});
+
+function sendJson(res, status, body) {
+  res.writeHead(status, { "Content-Type": "application/json" });
+  res.end(JSON.stringify(body));
+}
+
+async function handleUpload(req, res, url) {
+  try {
+    const file = await fileStore.save(req, {
+      name: url.searchParams.get("name"),
+      uploader: (url.searchParams.get("uploader") || "").trim().slice(0, 30),
+      declaredSize: Number(req.headers["content-length"]) || 0,
+    });
+    sendJson(res, 201, { id: file.id });
+  } catch (err) {
+    if (res.destroyed) return; // the uploader went away
+    const known = err instanceof UploadError;
+    if (!known) console.error("Upload failed:", err.message);
+    // The rest of the body is unread, so this connection can't be reused.
+    res.setHeader("Connection", "close");
+    sendJson(res, known ? err.status : 500, { error: known ? err.message : "The server could not save the file" });
+  }
+}
+
+function handleDownload(res, id) {
+  const file = fileStore.get(id);
+  if (!file) return sendJson(res, 404, { error: "File not found" });
+
+  const stream = fs.createReadStream(file.path);
+  stream.once("error", () => {
+    if (!res.headersSent) sendJson(res, 404, { error: "File not found" });
+  });
+  stream.once("open", () => {
+    const asciiName = file.name.replace(/[^\x20-\x7e]|["\\%]/g, "_");
+    const utf8Name = encodeURIComponent(file.name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16)}`);
+    // Always a download, never a page running on this site.
+    res.writeHead(200, {
+      "Content-Type": "application/octet-stream",
+      "Content-Length": file.size,
+      "Content-Disposition": `attachment; filename="${asciiName}"; filename*=UTF-8''${utf8Name}`,
+      "X-Content-Type-Options": "nosniff",
+      "Cache-Control": "private, no-store",
+    });
+    pipeline(stream, res, () => {});
+  });
+}
+
+function handleFiles(req, res, url) {
+  const id = url.pathname.slice("/api/files/".length);
+  if (req.method === "GET" && id) return handleDownload(res, id);
+
+  // Browsers don't let other sites send this header, so they can't make a
+  // visitor upload or delete files here.
+  if (req.headers["x-inkwell"] !== "1") return sendJson(res, 403, { error: "Missing X-Inkwell header" });
+  if (req.method === "POST" && !id) return handleUpload(req, res, url);
+  if (req.method === "DELETE" && id) {
+    return fileStore.remove(id) ? sendJson(res, 200, {}) : sendJson(res, 404, { error: "File not found" });
+  }
+  return sendJson(res, 405, { error: "Method not allowed" });
+}
+
 // ─── HTTP: static files + health check ─────────────────────────────────────
 const STATIC_FILES = {
   "/": ["index.html", "text/html; charset=utf-8"],
   "/index.html": ["index.html", "text/html; charset=utf-8"],
   "/style.css": ["style.css", "text/css; charset=utf-8"],
   "/app.js": ["app.js", "application/javascript; charset=utf-8"],
+  "/files.js": ["files.js", "application/javascript; charset=utf-8"],
 };
 
 const server = http.createServer((req, res) => {
@@ -140,6 +221,11 @@ const server = http.createServer((req, res) => {
   if (url.pathname === "/healthz") {
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ status: "ok", clients: wss.clients.size }));
+    return;
+  }
+
+  if (url.pathname === "/api/files" || url.pathname.startsWith("/api/files/")) {
+    handleFiles(req, res, url);
     return;
   }
 
@@ -154,6 +240,9 @@ const server = http.createServer((req, res) => {
   res.writeHead(200, { "Content-Type": type, "Cache-Control": "no-cache" });
   fs.createReadStream(path.join(PUBLIC_DIR, name)).pipe(res);
 });
+
+// Leave time for large uploads on slow connections (Node's default is 5 minutes).
+server.requestTimeout = 30 * 60 * 1000;
 
 // ─── WebSocket: real-time sync ─────────────────────────────────────────────
 const wss = new WebSocketServer({ server, maxPayload: MAX_TEXT_LENGTH * 4 + 1024 });
@@ -212,7 +301,14 @@ function setPersistentRange(msg, value) {
 wss.on("connection", (ws, req) => {
   ws.peerName = generateName();
   ws.isHost = isHostConnection(req);
-  ws.send(JSON.stringify({ type: "init", name: ws.peerName, isHost: ws.isHost, ...documentState() }));
+  ws.send(JSON.stringify({
+    type: "init",
+    name: ws.peerName,
+    isHost: ws.isHost,
+    files: fileStore.list(),
+    fileLimits: fileStore.limits,
+    ...documentState(),
+  }));
   broadcastPeers();
 
   ws.on("message", (data) => {
