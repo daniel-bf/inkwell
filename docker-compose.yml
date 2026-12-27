@@ -8,6 +8,9 @@ services:
       - "${INKWELL_PORT:-3000}:3000"
     environment:
       - ADMIN_TOKEN=${ADMIN_TOKEN:-}
+      - MAX_FILE_MB=${MAX_FILE_MB:-25}
+      - MAX_FILE_AGE_DAYS=${MAX_FILE_AGE_DAYS:-7}
+      - MAX_STORAGE_MB=${MAX_STORAGE_MB:-500}
     volumes:
       - inkwell-data:/app/data
 
